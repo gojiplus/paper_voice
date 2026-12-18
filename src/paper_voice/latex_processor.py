@@ -550,6 +550,30 @@ def clean_latex_commands(text: str) -> str:
     return text.strip()
 
 
+_METADATA_PATTERNS = {
+    "title": re.compile(r"\\title\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}"),
+    "author": re.compile(r"\\author\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}"),
+    "abstract": re.compile(r"\\begin\{abstract\}(.*?)\\end\{abstract\}", re.DOTALL),
+}
+
+
+def extract_raw_metadata(latex_content: str) -> dict[str, str]:
+    """Return the title, author and abstract found in LaTeX source, uncleaned.
+
+    Args:
+        latex_content: LaTeX source.
+
+    Returns:
+        The LaTeX markup of each field present, keyed by field name.
+    """
+    metadata = {}
+    for key, pattern in _METADATA_PATTERNS.items():
+        match = pattern.search(latex_content)
+        if match:
+            metadata[key] = match.group(1)
+    return metadata
+
+
 def process_latex_document(
     text: str,
     summarize_figures: bool = True,
@@ -558,21 +582,10 @@ def process_latex_document(
     use_llm_math: bool = True,
 ) -> ProcessedContent:
     """Process a complete LaTeX document."""
-    # Extract metadata (title, author, etc.)
-    metadata = {}
-    title_match = re.search(r"\\title\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}", text)
-    if title_match:
-        metadata["title"] = clean_latex_commands(title_match.group(1))
-
-    author_match = re.search(r"\\author\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}", text)
-    if author_match:
-        metadata["author"] = clean_latex_commands(author_match.group(1))
-
-    abstract_match = re.search(
-        r"\\begin\{abstract\}(.*?)\\end\{abstract\}", text, re.DOTALL
-    )
-    if abstract_match:
-        metadata["abstract"] = clean_latex_commands(abstract_match.group(1))
+    metadata = {
+        key: clean_latex_commands(value)
+        for key, value in extract_raw_metadata(text).items()
+    }
 
     # Extract figures and tables before processing math
     figures, tables = extract_figures_and_tables(text)

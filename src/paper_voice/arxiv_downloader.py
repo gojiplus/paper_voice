@@ -15,6 +15,8 @@ from pathlib import Path
 
 import requests
 
+from .latex_processor import extract_raw_metadata
+
 logger = logging.getLogger(__name__)
 
 
@@ -203,28 +205,10 @@ def _clean_latex_markup(text: str) -> str:
 
 def extract_paper_metadata(latex_content: str) -> dict[str, str]:
     """Extract metadata from LaTeX source."""
-    metadata = {}
-
-    # Extract title
-    title_match = re.search(r"\\title\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}", latex_content)
-    if title_match:
-        metadata["title"] = _clean_latex_markup(title_match.group(1))
-
-    # Extract author(s)
-    author_match = re.search(
-        r"\\author\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}", latex_content
-    )
-    if author_match:
-        metadata["author"] = _clean_latex_markup(author_match.group(1))
-
-    # Extract abstract
-    abstract_match = re.search(
-        r"\\begin\{abstract\}(.*?)\\end\{abstract\}", latex_content, re.DOTALL
-    )
-    if abstract_match:
-        metadata["abstract"] = _clean_latex_markup(abstract_match.group(1))
-
-    return metadata
+    return {
+        key: _clean_latex_markup(value)
+        for key, value in extract_raw_metadata(latex_content).items()
+    }
 
 
 def download_arxiv_paper(arxiv_id_or_url: str) -> ArxivPaper | None:
