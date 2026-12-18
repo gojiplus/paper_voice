@@ -5,7 +5,7 @@ build-backend = "uv_build"
 [project]
 name = "paper_voice"
 version = "0.3.0"
-description = "Convert academic papers to high-quality audio with precise mathematical explanations and intelligent content processing"
+description = "Listen to academic papers: convert PDFs, LaTeX and Markdown to audio, with equations explained in words"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -23,11 +23,29 @@ dependencies = [
     "PyMuPDF>=1.26.7",
     "requests>=2.31.0"
 ]
+keywords = [
+    "text to speech",
+    "academic papers",
+    "audiobook",
+    "latex",
+    "pdf",
+    "math narration",
+    "accessibility",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Education",
+    "Topic :: Multimedia :: Sound/Audio :: Speech",
+    "Topic :: Text Processing",
+]
 
 [project.urls]
 homepage = "https://github.com/gojiplus/paper_voice"
 repository = "https://github.com/gojiplus/paper_voice"
 documentation = "https://gojiplus.github.io/paper_voice"
+Issues = "https://github.com/gojiplus/paper_voice/issues"
+Changelog = "https://github.com/gojiplus/paper_voice/blob/main/CHANGELOG.md"
 
 [project.scripts]
 paper_voice = "paper_voice.cli:cli_entry_point"
