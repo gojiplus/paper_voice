@@ -65,6 +65,35 @@ def _split_text_into_chunks(text: str, max_chunk_size: int = 3000) -> list[str]:
     return chunks
 
 
+def _complete(client: OpenAI, prompt: str, *, fallback: str, task: str) -> str:
+    """Return the model's reply to prompt, or fallback if the call fails.
+
+    Args:
+        client: OpenAI client.
+        prompt: The full prompt.
+        fallback: Text returned when the call fails or the reply is empty.
+        task: Name of the task, for the error log.
+
+    Returns:
+        The stripped reply, or fallback.
+    """
+    try:
+        response = client.chat.completions.create(
+            model="gpt-4",
+            messages=[{"role": "user", "content": prompt}],
+            temperature=0.1,  # Low temperature for consistent, factual output
+        )
+    except Exception as e:
+        # The callers degrade to the unenhanced text rather than fail.
+        logger.error("%s failed: %s", task, e)
+        return fallback
+    message = response.choices[0].message.content
+    if message is None:
+        logger.error("%s failed: OpenAI returned no message content", task)
+        return fallback
+    return message.strip()
+
+
 def _enhance_text_chunk(client: OpenAI, chunk: str) -> str:
     """Enhance a single chunk of text using LLM."""
     prompt = (
@@ -103,24 +132,7 @@ Here's the text to enhance:
 Enhanced text:"""
     )
 
-    try:
-        response = client.chat.completions.create(
-            model="gpt-4",
-            messages=[{"role": "user", "content": prompt}],
-            temperature=0.1,  # Low temperature for consistent, factual output
-        )
-
-        message = response.choices[0].message.content
-        if message is None:
-            # Raise so the handler below returns the original chunk, which is
-            # what the previous attribute access on None did.
-            raise ValueError("OpenAI returned no message content")
-        return message.strip()
-
-    except Exception as e:
-        # If LLM fails, return original text
-        logger.error("LLM enhancement failed: %s", e)
-        return chunk
+    return _complete(client, prompt, fallback=chunk, task="LLM enhancement")
 
 
 def recover_math_expressions_with_llm(text: str, api_key: str) -> str:
@@ -159,20 +171,4 @@ Text to process:
 Fixed text with mathematical expressions converted to speakable form:"""
     )
 
-    try:
-        response = client.chat.completions.create(
-            model="gpt-4",
-            messages=[{"role": "user", "content": prompt}],
-            temperature=0.1,
-        )
-
-        message = response.choices[0].message.content
-        if message is None:
-            # Raise so the handler below returns the original text, which is
-            # what the previous attribute access on None did.
-            raise ValueError("OpenAI returned no message content")
-        return message.strip()
-
-    except Exception as e:
-        logger.error("Math recovery failed: %s", e)
-        return text
+    return _complete(client, prompt, fallback=text, task="Math recovery")
