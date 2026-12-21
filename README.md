@@ -1,4 +1,4 @@
-## Paper Voice
+# Paper Voice: academic papers as audio narration, math included
 
 
 [![PyPI version](https://img.shields.io/pypi/v/paper_voice.svg)](https://pypi.org/project/paper_voice/)
