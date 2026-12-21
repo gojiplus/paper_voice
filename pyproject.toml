@@ -14,12 +14,12 @@ authors = [
     {name = "Gaurav Sood"}
 ]
 dependencies = [
-    "streamlit>=1.36.0",
-    "pypdf>=6.1",
+    "streamlit>=1.68.0",
+    "pypdf>=7.3.1",
     "pyttsx3>=2.90",
-    "regex>=2024.9.11",
+    "regex>=2026.12.10",
     "pydub-ng>=0.2.0",
-    "openai>=1.0.0",
+    "openai>=3.68.0",
     "PyMuPDF>=1.26.7",
     "requests>=2.31.0"
 ]
@@ -132,7 +132,7 @@ exclude = '\.venv|tests|docs'
 
 [dependency-groups]
 dev = [
-    "ruff>=0.14",
+    "ruff>=0.17.7",
     "pyright>=1.1.390",
     "pydoclint>=0.5",
     "pre-commit>=4",
