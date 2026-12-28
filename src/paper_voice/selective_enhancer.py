@@ -12,10 +12,7 @@ def enhance_content_selectively(
     api_key: str,
     progress_callback: Callable[[str], None] | None = None,
 ) -> str:
-    """Simple enhancement using just LLM + prompt approach.
-
-    This function passes the entire document to the LLM with instructions
-    to convert math, clean LaTeX, and make everything audio-ready.
+    """Convert math and LaTeX for narration, splitting long documents in order.
 
     Args:
         content: Original content to enhance (PDF text, LaTeX, etc.)
@@ -24,7 +21,7 @@ def enhance_content_selectively(
             at each step; no calls are made when it is None.
 
     Returns:
-        Enhanced content ready for audio narration.
+        Narration text, or the original content if enhancement fails.
     """
     if progress_callback:
         progress_callback("Starting simple LLM enhancement...")
@@ -70,7 +67,7 @@ def fix_pdf_extraction_issues(
             at each step; no calls are made when it is None.
 
     Returns:
-        Cleaned content with extraction issues fixed.
+        Cleaned text, or the original content if enhancement fails.
     """
     if progress_callback:
         progress_callback("Fixing PDF extraction issues...")
