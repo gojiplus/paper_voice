@@ -1,8 +1,7 @@
-"""Simple LLM enhancer - just prompt + LLM, no manual processing.
+"""Prepare academic text for narration.
 
-This module takes the entire document text and sends it to the LLM with
-a comprehensive prompt to convert math expressions to natural language
-and provide clear audio narration. No manual LaTeX processing.
+Long documents are processed in order. A context rejection or truncated
+response triggers a bounded retry on shorter sections.
 """
 
 from collections.abc import Callable
@@ -24,13 +23,10 @@ def enhance_with_simple_llm(
     api_key: str,
     progress_callback: Callable[[str], None] | None = None,
 ) -> str:
-    """Simple enhancement: just pass all text to LLM with comprehensive prompt.
-
-    No manual LaTeX processing, no selective enhancement, no chunking.
-    Just send everything to LLM and let it handle the conversion.
+    """Request one narration segment and check that the response finished.
 
     Args:
-        content: The entire document text (LaTeX, PDF-extracted, etc.).
+        content: A document or part of one, in LaTeX or plain text.
             Returned unchanged if ``api_key`` is empty or blank.
         api_key: OpenAI API key used to construct the client.
         progress_callback: Called with a human-readable status message at

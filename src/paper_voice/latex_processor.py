@@ -454,8 +454,6 @@ def process_inline_and_display_math(
         try:
             from .simple_llm_enhancer import enhance_document_simple
 
-            # Use the simple LLM enhancer to process the entire text
-            # This will handle all math expressions at once
             return enhance_document_simple(text, api_key)
 
         except Exception:
