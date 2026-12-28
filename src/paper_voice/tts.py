@@ -65,43 +65,21 @@ def _split_text_for_tts(text: str, max_length: int = 4000) -> list[str]:
     Splits text at sentence boundaries to avoid cutting off in the middle of sentences.
     OpenAI TTS has a 4096 character limit, so we use 4000 to be safe.
     """
-    if not text:
-        return [""]
-
+    if max_length < 1:
+        raise ValueError("max_length must be positive")
     if len(text) <= max_length:
         return [text]
 
     chunks = []
-    current_chunk = ""
-
-    # Split by sentences first - use '. ' to preserve sentence structure
-    sentences = text.split(". ")
-
-    for i, sentence in enumerate(sentences):
-        # Add back the period and space except for the last sentence
-        full_sentence = sentence + ". " if i < len(sentences) - 1 else sentence
-
-        # Check if adding this sentence would exceed the limit
-        if len(current_chunk + full_sentence) > max_length:
-            if current_chunk:  # If we have content, save it
-                chunks.append(current_chunk)
-                current_chunk = full_sentence
-            else:  # Single sentence is too long, split by words
-                if len(full_sentence) > max_length:
-                    # Split very long content character by character if needed
-                    while len(full_sentence) > max_length:
-                        chunks.append(full_sentence[:max_length])
-                        full_sentence = full_sentence[max_length:]
-                    if full_sentence:
-                        current_chunk = full_sentence
-                else:
-                    current_chunk = full_sentence
-        else:
-            current_chunk += full_sentence
-
-    if current_chunk:
-        chunks.append(current_chunk)
-
+    start = 0
+    while len(text) - start > max_length:
+        end = start + max_length
+        boundary = text.rfind(". ", start, end)
+        if boundary >= start:
+            end = boundary + 2
+        chunks.append(text[start:end])
+        start = end
+    chunks.append(text[start:])
     return chunks
 
 
@@ -130,7 +108,9 @@ def synthesize_speech_chunked(
                 text, output_path, voice, rate, use_openai, api_key, model, openai_voice
             )
 
-        # Generate audio for each chunk
+        if AudioSegment is None:
+            raise RuntimeError("pydub is required for concatenating audio chunks")
+
         temp_files = []
         temp_dir = tempfile.mkdtemp(prefix="tts_chunks_")
 
@@ -150,9 +130,6 @@ def synthesize_speech_chunked(
                 temp_files.append(chunk_path)
 
             # Concatenate audio files
-            if AudioSegment is None:
-                raise RuntimeError("pydub is required for concatenating audio chunks")
-
             combined = AudioSegment.empty()
             for temp_file in temp_files:
                 chunk_audio = AudioSegment.from_mp3(temp_file)

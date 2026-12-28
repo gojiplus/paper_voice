@@ -10,6 +10,10 @@ from collections.abc import Callable
 from openai import OpenAI
 
 
+class _TruncatedResponseError(RuntimeError):
+    """An incomplete response must never become part of the narration."""
+
+
 def enhance_with_simple_llm(
     content: str,
     api_key: str,
@@ -31,7 +35,8 @@ def enhance_with_simple_llm(
         Enhanced text ready for audio narration.
 
     Raises:
-        ValueError: If the OpenAI response carries no message content.
+        _TruncatedResponseError: If the output reaches the token limit.
+        ValueError: If the OpenAI response is incomplete or empty.
             Caught internally and re-raised as ``Exception``.
         Exception: If the request fails, if the model returns the input
             unchanged, or if at least 80% of the inline or display math
@@ -198,10 +203,13 @@ def enhance_with_simple_llm(
             timeout=60,  # 1 minute timeout
         )
 
-        message = response.choices[0].message.content
-        if message is None:
-            # Raise so the handler below reports a failed enhancement, which is
-            # what the previous attribute access on None did.
+        choice = response.choices[0]
+        if choice.finish_reason == "length":
+            raise _TruncatedResponseError("Output reached the token limit")
+        if choice.finish_reason != "stop":
+            raise ValueError(f"Incomplete narration ({choice.finish_reason})")
+        message = choice.message.content
+        if not message or not message.strip():
             raise ValueError("OpenAI returned no message content")
         result = message.strip()
 
@@ -233,6 +241,8 @@ def enhance_with_simple_llm(
 
         return result
 
+    except _TruncatedResponseError:
+        raise
     except Exception as e:
         error_msg = f"Simple LLM enhancement failed: {e!s}"
         if progress_callback:
@@ -255,133 +265,65 @@ def enhance_with_simple_llm(
         raise Exception(error_msg) from e
 
 
+def _break_at(text: str, limit: int) -> int:
+    """Prefer a natural break near the limit, leaving a heading intact."""
+    for marker in ("\n\\section{", "\n\\subsection{", "\n\\begin{", "\n\n", ". ", ", "):
+        pos = text.rfind(marker, 0, limit)
+        if pos > limit * 0.6:
+            return pos + (1 if marker.startswith("\n\\") else len(marker))
+    return limit
+
+
+def _enhance_segment(
+    text: str,
+    api_key: str,
+    progress_callback: Callable[[str], None] | None,
+    retries: int = 4,
+) -> str:
+    """Bisect the rejected text itself, bounding both depth and request count."""
+    try:
+        return enhance_with_simple_llm(text, api_key, progress_callback)
+    except Exception as exc:
+        if not isinstance(exc, _TruncatedResponseError) and (
+            "context_length_exceeded" not in str(exc)
+        ):
+            raise
+        if retries == 0 or len(text) < 2:
+            raise
+
+    if progress_callback:
+        progress_callback("Input or output limit reached. Retrying smaller parts.")
+    cut = _break_at(text, len(text) // 2)
+    return "\n\n".join(
+        _enhance_segment(part, api_key, progress_callback, retries - 1)
+        for part in (text[:cut], text[cut:])
+        if part.strip()
+    )
+
+
 def enhance_with_intelligent_chunking(
     content: str,
     api_key: str,
     progress_callback: Callable[[str], None] | None = None,
 ) -> str:
-    """Intelligent chunking based on actual OpenAI token limits.
+    """Split large documents at natural boundaries before enhancement."""
+    if not api_key or not api_key.strip():
+        return content
 
-    - GPT-4o: 128,000 tokens total (input + output)
-    - Reserve ~50,000 tokens for output, leaving ~78,000 for input
-    - Each chunk: ~60,000 input tokens max = ~180,000 characters
-    """
-    if progress_callback:
-        progress_callback("Using intelligent chunking based on OpenAI API limits...")
-
-    # Conservative chunking for GPT-4o: 60,000 input tokens max per chunk
-    max_chunk_tokens = 60000
-    max_chunk_chars = max_chunk_tokens * 3  # ~180,000 characters
-
-    if progress_callback:
-        progress_callback(
-            f"Max chunk size: {max_chunk_chars:,} chars (~{max_chunk_tokens:,} tokens)"
-        )
-
-    # Split content into appropriately sized chunks
-    chunks = []
-    current_pos = 0
-
-    while current_pos < len(content):
-        # Calculate end position
-        end_pos = min(current_pos + max_chunk_chars, len(content))
-
-        # If not at the end, find a good breaking point
-        if end_pos < len(content):
-            chunk_text = content[current_pos:end_pos]
-
-            # Try to break at natural boundaries (in order of preference)
-            break_patterns = [
-                "\n\\section{",  # LaTeX sections
-                "\n\\subsection{",  # LaTeX subsections
-                "\n\\begin{",  # LaTeX environments
-                "\n\n\n",  # Triple newlines
-                "\n\n",  # Double newlines (paragraphs)
-                ". ",  # Sentence endings
-                ", ",  # Comma breaks
-            ]
-
-            for pattern in break_patterns:
-                last_break = chunk_text.rfind(pattern)
-                if last_break > max_chunk_chars * 0.6:  # At least 60% of max size
-                    end_pos = current_pos + last_break + len(pattern)
-                    break
-
-        chunk = content[current_pos:end_pos].strip()
-        if chunk:
-            chunks.append(chunk)
-
-        current_pos = end_pos
-
-    if progress_callback:
-        progress_callback(
-            f"Split into {len(chunks)} chunks"
-            f" (sizes: {[len(c) for c in chunks][:5]}"
-            f"{'...' if len(chunks) > 5 else ''})"
-        )
-
-    enhanced_chunks = []
-
-    # Process each chunk with comprehensive enhancement
-    for i, chunk in enumerate(chunks):
-        chunk_tokens = len(chunk) // 3
-        if progress_callback:
-            progress_callback(
-                f"Processing chunk {i + 1}/{len(chunks)}"
-                f" ({len(chunk):,} chars, ~{chunk_tokens:,} tokens)..."
-            )
-
-        try:
-            # Each chunk gets the full enhancement treatment
-            enhanced_chunk = enhance_with_simple_llm(chunk, api_key, None)
-            enhanced_chunks.append(enhanced_chunk)
-
+    max_chars = 180000
+    enhanced = []
+    start = 0
+    while start < len(content):
+        chunk = content[start : start + max_chars]
+        if start + len(chunk) < len(content):
+            chunk = chunk[: _break_at(chunk, max_chars)]
+        start += len(chunk)
+        if chunk.strip():
             if progress_callback:
-                progress_callback(
-                    f"✅ Chunk {i + 1}/{len(chunks)} completed successfully"
-                )
+                progress_callback(f"Processing chunk {len(enhanced) + 1}...")
+            enhanced.append(_enhance_segment(chunk.strip(), api_key, progress_callback))
 
-        except Exception as e:
-            if progress_callback:
-                progress_callback(f"❌ Chunk {i + 1}/{len(chunks)} failed: {e!s}")
-
-            # If individual chunk fails, we need to handle it
-            if "context_length_exceeded" in str(e):
-                # Chunk is still too big - try to split it further
-                if progress_callback:
-                    progress_callback(
-                        f"Chunk {i + 1} too large, attempting to split further..."
-                    )
-
-                try:
-                    # Recursively chunk this piece
-                    sub_enhanced = enhance_with_intelligent_chunking(
-                        chunk, api_key, None
-                    )
-                    enhanced_chunks.append(sub_enhanced)
-
-                    if progress_callback:
-                        progress_callback(
-                            f"✅ Chunk {i + 1} completed via sub-chunking"
-                        )
-
-                except Exception as sub_e:
-                    raise Exception(
-                        f"Chunk {i + 1} failed even after sub-chunking: {sub_e!s}"
-                    ) from sub_e
-            else:
-                # Some other error - propagate it
-                raise Exception(f"Chunk {i + 1} enhancement failed: {e!s}") from e
-
-    final_result = "\n\n".join(enhanced_chunks)
-
-    if progress_callback:
-        progress_callback(
-            f"✅ All {len(chunks)} chunks processed successfully!"
-            f" Final length: {len(final_result):,} chars"
-        )
-
-    return final_result
+    return "\n\n".join(enhanced)
 
 
 def enhance_with_chunking_fallback(
@@ -389,65 +331,8 @@ def enhance_with_chunking_fallback(
     api_key: str,
     progress_callback: Callable[[str], None] | None = None,
 ) -> str:
-    """Fallback for very large documents - split into logical chunks.
-
-    Only used if the single-call approach fails due to size limits.
-    """
-    if progress_callback:
-        progress_callback("Document too large, using chunking fallback...")
-
-    client = OpenAI(api_key=api_key)
-
-    # Split into smaller chunks (rough paragraph splits)
-    chunks = content.split("\n\n")
-    enhanced_chunks = []
-
-    chunk_prompt = (
-        "Convert this text chunk into clear audio narration. Convert all math"
-        " expressions to natural language, clean up LaTeX artifacts, and make"
-        " it flow naturally for text-to-speech:\n\n"
-        "{chunk}\n\n"
-        "Enhanced version:"
-    )
-
-    for i, chunk in enumerate(chunks):
-        if not chunk.strip():
-            enhanced_chunks.append(chunk)
-            continue
-
-        if progress_callback:
-            progress_callback(f"Processing chunk {i + 1}/{len(chunks)}...")
-
-        try:
-            response = client.chat.completions.create(
-                model="gpt-4o",
-                messages=[
-                    {
-                        "role": "system",
-                        "content": "Convert academic text to clear audio"
-                        " narration. Convert math to natural language.",
-                    },
-                    {"role": "user", "content": chunk_prompt.format(chunk=chunk)},
-                ],
-                temperature=0.1,
-                max_tokens=1500,
-            )
-
-            message = response.choices[0].message.content
-            if message is None:
-                # Raise so the handler below keeps the original chunk, which is
-                # what the previous attribute access on None did.
-                raise ValueError("OpenAI returned no message content")
-            enhanced_chunk = message.strip()
-            enhanced_chunks.append(enhanced_chunk)
-
-        except Exception as e:
-            if progress_callback:
-                progress_callback(f"Warning: Failed to enhance chunk {i + 1}: {e!s}")
-            # Keep original chunk if enhancement fails
-            enhanced_chunks.append(chunk)
-
-    return "\n\n".join(enhanced_chunks)
+    """Use the same completion checks for requests that exceed the initial budget."""
+    return enhance_with_intelligent_chunking(content, api_key, progress_callback)
 
 
 def enhance_document_simple(
@@ -482,7 +367,7 @@ def enhance_document_simple(
                 f" within {gpt4o_token_limit:,} limit)"
             )
 
-        return enhance_with_simple_llm(content, api_key, progress_callback)
+        return _enhance_segment(content, api_key, progress_callback)
     if progress_callback:
         progress_callback(
             f"Content too large ({total_estimated_tokens:,} tokens >"

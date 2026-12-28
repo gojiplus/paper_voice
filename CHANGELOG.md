@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Speech chunks stay within the configured limit even after a short sentence.
+  Long narrations retry smaller passages when a request exceeds its input or
+  output limit. After four splits, a further rejection stops the conversion.
+
 - `latex_math_to_speech` now speaks subscripts: `x_i` reads as "x sub i"
   instead of being emitted verbatim. `_` is tokenised as a subscript marker
   rather than swallowed into the preceding identifier.
