@@ -34,7 +34,7 @@ def test_failed_context_requests_shrink_and_stop(monkeypatch):
     monkeypatch.setattr(enhancer, "enhance_with_simple_llm", reject)
     with pytest.raises(RuntimeError, match="context_length_exceeded"):
         enhancer.enhance_document_simple("a" * 180001, "key")
-    assert sizes == [180000, 90000, 45000, 22500, 11250]
+    assert sizes == [32768, 16384, 8192, 4096, 2048]
 
 
 def test_truncated_response_is_replaced_in_order(monkeypatch):
@@ -71,8 +71,8 @@ def test_short_rejection_cannot_retry_single_character(monkeypatch):
 def test_latex_section_stays_with_heading(monkeypatch):
     enhance = Mock(side_effect=lambda text, *_: text)
     monkeypatch.setattr(enhancer, "enhance_with_simple_llm", enhance)
-    prefix = "a" * 150000
-    section = r"\section{Test}" + "b" * 90000
+    prefix = "a" * 26000
+    section = r"\section{Test}" + "b" * 12000
     enhancer.enhance_document_simple(prefix + "\n" + section, "key")
     assert [call.args[0] for call in enhance.call_args_list] == [prefix, section]
 
@@ -108,3 +108,28 @@ def test_fallback_rejects_incomplete_response(monkeypatch, reason, text):
     with pytest.raises(Exception, match="Simple LLM enhancement failed"):
         enhancer.enhance_with_chunking_fallback("source", "key")
     create.assert_called_once()
+
+
+def test_no_synthesis_of_whitespace_suffix(monkeypatch, tmp_path):
+    synth = Mock()
+    monkeypatch.setattr(tts, "synthesize_speech", synth)
+    sentence = "a" * 3998 + ". "
+    tts.synthesize_speech_chunked(
+        sentence + " ", str(tmp_path / "audio.mp3"), use_openai=True, api_key="key"
+    )
+    synth.assert_called_once()
+    assert synth.call_args.args[0] == sentence
+
+
+def test_split_at_paragraph_or_word():
+    assert tts._split_text_for_tts("First!\nSecond.", 9) == ["First!\n", "Second."]
+    assert tts._split_text_for_tts("First second", 7) == ["First ", "second"]
+
+
+def test_initial_chunk_budget_includes_output(monkeypatch):
+    enhance = Mock(side_effect=lambda text, *_: text)
+    monkeypatch.setattr(enhancer, "enhance_with_simple_llm", enhance)
+    enhancer.enhance_document_simple("a" * 100000, "key")
+    parts = [c.args[0] for c in enhance.call_args_list]
+    assert "".join(parts) == "a" * 100000
+    assert all(len(part) / 3 * 1.5 <= 16384 for part in parts)

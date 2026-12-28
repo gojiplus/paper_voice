@@ -74,9 +74,15 @@ def _split_text_for_tts(text: str, max_length: int = 4000) -> list[str]:
     start = 0
     while len(text) - start > max_length:
         end = start + max_length
-        boundary = text.rfind(". ", start, end)
-        if boundary >= start:
-            end = boundary + 2
+        boundary = max(text.rfind(mark, start, end) for mark in (". ", "? ", "! "))
+        boundary = max(
+            boundary + 2 if boundary >= start else start,
+            text.rfind("\n", start, end) + 1,
+        )
+        if boundary <= start:
+            boundary = text.rfind(" ", start, end) + 1
+        if boundary > start:
+            end = boundary
         chunks.append(text[start:end])
         start = end
     chunks.append(text[start:])
@@ -100,12 +106,21 @@ def synthesize_speech_chunked(
     """
     if use_openai and len(text) > 4000:
         # Split text into chunks
-        chunks = _split_text_for_tts(text)
+        chunks = [part for part in _split_text_for_tts(text) if part.strip()]
+        if not chunks:
+            raise ValueError("No text to synthesize")
 
         if len(chunks) == 1:
             # No splitting needed, use regular function
             return synthesize_speech(
-                text, output_path, voice, rate, use_openai, api_key, model, openai_voice
+                chunks[0],
+                output_path,
+                voice,
+                rate,
+                use_openai,
+                api_key,
+                model,
+                openai_voice,
             )
 
         if AudioSegment is None:

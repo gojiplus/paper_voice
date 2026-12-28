@@ -9,6 +9,11 @@ from collections.abc import Callable
 
 from openai import OpenAI
 
+_OUTPUT_LIMIT = 16384
+# Budget three characters per input token and up to 1.5x expansion in speech.
+# These are estimates. Truncation or a context error still triggers bisection.
+_INPUT_CHARS = int(_OUTPUT_LIMIT * 3 / 1.5)
+
 
 class _TruncatedResponseError(RuntimeError):
     """An incomplete response must never become part of the narration."""
@@ -170,16 +175,8 @@ def enhance_with_simple_llm(
                 f"Sending {len(content)} chars to LLM (may take 30-60 seconds)..."
             )
 
-        # Calculate appropriate max_tokens based on OpenAI limits
-        estimated_input_tokens = len(content) // 3  # Rough estimate: 3 chars per token
-        # Reserve reasonable space for output (1.5x input, but cap at 16k
-        # which is GPT-4o max output)
-        max_output_tokens = min(16384, max(4000, int(estimated_input_tokens * 1.5)))
-
         if progress_callback:
-            progress_callback(
-                f"Using max_tokens={max_output_tokens} for this request..."
-            )
+            progress_callback(f"Using max_tokens={_OUTPUT_LIMIT} for this request...")
             progress_callback(
                 f"Prompt length: {len(prompt):,} chars,"
                 f" Content length: {len(content):,} chars"
@@ -199,7 +196,7 @@ def enhance_with_simple_llm(
                 {"role": "user", "content": prompt},
             ],
             temperature=0.1,
-            max_tokens=max_output_tokens,
+            max_tokens=_OUTPUT_LIMIT,
             timeout=60,  # 1 minute timeout
         )
 
@@ -310,7 +307,7 @@ def enhance_with_intelligent_chunking(
     if not api_key or not api_key.strip():
         return content
 
-    max_chars = 180000
+    max_chars = _INPUT_CHARS
     enhanced = []
     start = 0
     while start < len(content):
@@ -340,38 +337,9 @@ def enhance_document_simple(
     api_key: str,
     progress_callback: Callable[[str], None] | None = None,
 ) -> str:
-    """Main entry point for simple LLM enhancement.
-
-    Based on actual OpenAI limits:
-    - GPT-4o: 128,000 tokens total (input + output)
-    - GPT-4.1: 1,000,000 tokens total
-    - Rule of thumb: ~3-4 characters per token
-    """
-    if progress_callback:
-        progress_callback(f"Starting enhancement for {len(content)} characters...")
-
-    # Calculate estimated tokens (conservative estimate: 3 chars per token)
-    estimated_input_tokens = len(content) // 3
-    estimated_output_tokens = estimated_input_tokens * 1.5  # Assume 1.5x expansion
-    total_estimated_tokens = estimated_input_tokens + estimated_output_tokens
-
-    # GPT-4o limit: 128,000 tokens total
-    gpt4o_token_limit = 128000
-
-    if total_estimated_tokens <= gpt4o_token_limit:
-        if progress_callback:
-            progress_callback(
-                f"Using SINGLE LLM call ({estimated_input_tokens:,} input +"
-                f" {estimated_output_tokens:,} estimated output ="
-                f" {total_estimated_tokens:,} tokens,"
-                f" within {gpt4o_token_limit:,} limit)"
-            )
-
+    """Enhance a document with room for both the input and the narration."""
+    if not api_key or not api_key.strip():
+        return content
+    if len(content) <= _INPUT_CHARS:
         return _enhance_segment(content, api_key, progress_callback)
-    if progress_callback:
-        progress_callback(
-            f"Content too large ({total_estimated_tokens:,} tokens >"
-            f" {gpt4o_token_limit:,} limit). Using intelligent chunking..."
-        )
-
     return enhance_with_intelligent_chunking(content, api_key, progress_callback)
