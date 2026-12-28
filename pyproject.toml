@@ -62,6 +62,8 @@ log_level = "INFO"
 xfail_strict = true
 filterwarnings = [
     "error",
+    # Raising these native PyMuPDF import warnings crashes the macOS extension.
+    "ignore:builtin type (SwigPyPacked|SwigPyObject|swigvarlink) has no __module__ attribute:DeprecationWarning",
     "ignore:'audioop' is deprecated and slated for removal in Python 3.13:DeprecationWarning",
     "ignore:Couldn't find ffmpeg or avconv - defaulting to ffmpeg, but may not work:RuntimeWarning:pydub\\.utils",
 ]
@@ -146,6 +148,10 @@ docs = [
     "sphinx-copybutton",
     "py-canon @ git+https://github.com/gojiplus/py-canon@v1",
 ]
+
+# The temporary upstream Pillow build runs on CI hosts without libjpeg headers.
+[tool.uv.config-settings-package]
+pillow = { jpeg = "disable" }
 
 [tool.uv.sources]
 pillow = { url = "https://github.com/python-pillow/Pillow/archive/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08.tar.gz" }
