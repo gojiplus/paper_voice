@@ -138,7 +138,7 @@ dev = [
     "pre-commit>=4",
     { include-group = "test" },
 ]
-test = ["pytest>=8", "pytest-cov>=6"]
+test = ["pytest>=8", "pytest-cov>=6", "pillow"]
 docs = [
     "sphinx>=8",
     "furo",
@@ -146,3 +146,6 @@ docs = [
     "sphinx-copybutton",
     "py-canon @ git+https://github.com/gojiplus/py-canon@v1",
 ]
+
+[tool.uv.sources]
+pillow = { url = "https://github.com/python-pillow/Pillow/archive/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08.tar.gz" }
