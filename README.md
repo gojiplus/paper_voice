@@ -127,7 +127,7 @@ print(processed.enhanced_text)
 
 ## Requirements
 
-- Python 3.9+ (excluding 3.9.7)
+- Python 3.14+
 - OpenAI API key (required for LLM enhancement)
 - pydub (for audio chunking)
 - pypdf or PyMuPDF (for PDF processing)

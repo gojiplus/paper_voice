@@ -5,9 +5,12 @@ a comprehensive prompt to convert math expressions to natural language
 and provide clear audio narration. No manual LaTeX processing.
 """
 
-from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 from openai import OpenAI
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 def enhance_with_simple_llm(
