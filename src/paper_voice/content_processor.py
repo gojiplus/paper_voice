@@ -5,11 +5,14 @@ of academic content (PDF, LaTeX, Markdown, plain text) with selective LLM
 enhancement for math, figures, and tables.
 """
 
-from collections.abc import Callable
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from .latex_processor import process_latex_document, process_markdown_with_math
 from .selective_enhancer import enhance_content_selectively, fix_pdf_extraction_issues
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 @dataclass

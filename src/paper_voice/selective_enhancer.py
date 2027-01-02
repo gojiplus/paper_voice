@@ -4,7 +4,10 @@ This module provides a simplified approach that just passes all content
 to the LLM with a comprehensive prompt. No manual LaTeX processing.
 """
 
-from collections.abc import Callable
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 def enhance_content_selectively(
